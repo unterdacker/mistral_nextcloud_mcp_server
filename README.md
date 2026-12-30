@@ -65,7 +65,7 @@ Der MCP-Endpunkt ist dann `http://127.0.0.1:8000/mcp`. Clients müssen den Heade
 
 ## Installation auf Proxmox VE
 
-Das Skript `proxmox/install.sh` ist für den **Proxmox-VE-Host** gedacht. Es:
+Das Skript `ct/nextcloud-mcp.sh` ist für den **Proxmox-VE-Host** gedacht. Es:
 
 1. legt einen unprivilegierten Debian-12-LXC an,
 2. weist standardmäßig 2 CPU-Kerne, 2048 MB RAM und 8 GB Disk zu,
@@ -73,21 +73,27 @@ Das Skript `proxmox/install.sh` ist für den **Proxmox-VE-Host** gedacht. Es:
 4. installiert Python und die Python-Abhängigkeiten,
 5. erstellt einen systemd-Dienst und startet ihn.
 
-Standardwerte können über Umgebungsvariablen geändert werden, zum Beispiel `NODE`, `STORAGE`, `TEMPLATE_STORAGE`, `CT_TEMPLATE`, `CT_ID`, `CORES`, `RAM`, `DISK` und `NET0`.
-
-Da dieses Repository privat ist, funktioniert ein anonymer Download nicht. Klone das Repository auf dem Proxmox-Host; Git fragt nach deinen GitHub-Zugangsdaten:
+Da das Repository öffentlich ist, kann der Installer direkt per Raw-`curl` gestartet werden. Der folgende Befehl ist für die Proxmox-Linux-Shell gedacht:
 
 ```bash
-git clone --depth 1 https://github.com/unterdacker/mistral_nextcloud_mcp_server.git /tmp/mistral-nextcloud-mcp && sudo bash /tmp/mistral-nextcloud-mcp/proxmox/install.sh
+var_cpu=2 var_ram=2048 var_disk=8 bash -c "$(curl -fsSL https://raw.githubusercontent.com/unterdacker/mistral_nextcloud_mcp_server/main/ct/nextcloud-mcp.sh)"
 ```
 
-Du kannst das Skript auch direkt aus einem bereits geklonten Repository starten:
+Die Ressourcen können angepasst werden:
 
-```bash
-sudo bash /pfad/zum/repository/proxmox/install.sh
-```
+- `var_cpu`: Anzahl der CPU-Kerne
+- `var_ram`: RAM in MB
+- `var_disk`: Disk-Größe in GB
+
+Weitere Optionen sind `NODE`, `STORAGE`, `TEMPLATE_STORAGE`, `CT_TEMPLATE`, `CT_ID`, `NET0` und `PROJECT_ARCHIVE_URL`.
 
 Der Installer fragt nach der Nextcloud-WebDAV-URL, dem Benutzernamen und dem App-Passwort. Er erzeugt einen Bearer-Token und speichert alle Konfiguration unter `/etc/nextcloud-mcp.env` im LXC. Der Token wird nicht ausgegeben.
+
+Alternativ kann das Skript auch aus einem lokalen Clone gestartet werden:
+
+```bash
+sudo bash /pfad/zum/repository/ct/nextcloud-mcp.sh
+```
 
 Nach der Installation siehst du den MCP-Endpunkt im LXC, zum Beispiel `http://<CT-IP>:8000/mcp`. Für Mistral Studio wird eine von dir sicher bereitgestellte HTTPS-URL mit Bearer-Authentifizierung benötigt; diese Installation richtet diese öffentliche Erreichbarkeit nicht ein.
 
@@ -102,7 +108,7 @@ pct exec <CT-ID> -- journalctl -u nextcloud-mcp.service -f
 ```bash
 uv sync --extra dev
 uv run pytest -q
-bash -n proxmox/install.sh proxmox/ct-setup.sh
+bash -n ct/nextcloud-mcp.sh proxmox/ct-setup.sh
 ```
 
 ## Projektstruktur
@@ -110,5 +116,6 @@ bash -n proxmox/install.sh proxmox/ct-setup.sh
 ```text
 src/nextcloud_mcp/   Python-Server und WebDAV-Client
 tests/               Unit-Tests
-proxmox/             LXC-Installation und Dienst-Setup
+ct/                  Proxmox-LXC-Installer
+proxmox/             Dienst-Setup im Container
 ```
