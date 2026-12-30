@@ -6,22 +6,27 @@ if [[ ${EUID} -ne 0 ]]; then
   exit 1
 fi
 
-for required_command in pct pvesh tar; do
+for required_command in pct pvesh tar curl; do
   if ! command -v "${required_command}" >/dev/null 2>&1; then
     echo "Required command not found: ${required_command}" >&2
     exit 1
   fi
 done
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
+if [[ -n "${SCRIPT_DIR}" && -f "${SCRIPT_DIR}/../pyproject.toml" && -f "${SCRIPT_DIR}/../proxmox/ct-setup.sh" ]]; then
+  REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+else
+  REPO_ROOT=""
+fi
+PROJECT_ARCHIVE_URL="${PROJECT_ARCHIVE_URL:-https://github.com/unterdacker/mistral_nextcloud_mcp_server/archive/refs/heads/main.tar.gz}"
 
 NODE="${NODE:-$(hostname -s)}"
 STORAGE="${STORAGE:-local-lvm}"
 TEMPLATE_STORAGE="${TEMPLATE_STORAGE:-local}"
-CORES="${CORES:-2}"
-RAM="${RAM:-2048}"
-DISK="${DISK:-8}"
+CORES="${var_cpu:-${CORES:-2}}"
+RAM="${var_ram:-${RAM:-2048}}"
+DISK="${var_disk:-${DISK:-8}}"
 UNPRIVILEGED="${UNPRIVILEGED:-1}"
 CT_HOSTNAME="${CT_HOSTNAME:-nextcloud-mcp}"
 NET0="${NET0:-name=eth0,bridge=vmbr0,ip=dhcp}"
@@ -74,7 +79,7 @@ fi
 
 if [[ "${ASSUME_YES:-0}" != "1" ]]; then
   read -r -p "Create LXC ${CT_ID} on ${NODE} with ${CORES} CPU, ${RAM} MB RAM and ${DISK} GB disk? [y/N] " answer
-  if [[ ! "${answer}" =~ ^[yY]([eE][sS])?$ ]]; then
+  if [[ ! "${answer}" =~ ^[yY] ]]; then
     echo "Installation cancelled."
     exit 1
   fi
@@ -108,12 +113,20 @@ fi
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 
-tar -C "${REPO_ROOT}" \
-  --exclude=.git \
-  --exclude=.venv \
-  --exclude=__pycache__ \
-  --exclude=.pytest_cache \
-  -czf "${TMP_DIR}/project.tar.gz" .
+if [[ -n "${REPO_ROOT}" ]]; then
+  tar -C "${REPO_ROOT}" \
+    --exclude=.git \
+    --exclude=.venv \
+    --exclude=__pycache__ \
+    --exclude=.pytest_cache \
+    -czf "${TMP_DIR}/project.tar.gz" .
+else
+  echo "Downloading project archive from GitHub..."
+  curl -fsSL "${PROJECT_ARCHIVE_URL}" -o "${TMP_DIR}/github-project.tar.gz"
+  mkdir -p "${TMP_DIR}/project"
+  tar -xzf "${TMP_DIR}/github-project.tar.gz" -C "${TMP_DIR}/project" --strip-components=1
+  tar -C "${TMP_DIR}/project" -czf "${TMP_DIR}/project.tar.gz" .
+fi
 
 cat > "${TMP_DIR}/nextcloud-mcp.env" <<EOF
 NEXTCLOUD_WEBDAV_URL=${NEXTCLOUD_WEBDAV_URL}
