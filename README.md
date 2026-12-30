@@ -1,103 +1,103 @@
 # Nextcloud MCP Server
 
-Ein kleiner MCP-Server, mit dem ein KI-Agent Nextcloud-Dateien über WebDAV untersuchen und ordnen kann. Der Agent kann Dateien auflisten, Textdateien lesen und einen Sortierplan vorschlagen. Ordner erstellen und Dateien verschieben sind Separate Schreibaktionen und sollten nur nach einer ausdrücklichen Freigabe erfolgen.
+A small MCP server that lets an AI agent inspect and organize Nextcloud files over WebDAV. The agent can list files, read text files, and propose a sorting plan. Creating folders and moving files are separate write actions and should only happen after explicit approval.
 
-## Was der Server kann
+## Features
 
-| Tool | Funktion |
+| Tool | Description |
 | --- | --- |
-| `list_files` | Dateien und Ordner auflisten, optional rekursiv |
-| `read_file` | UTF-8-Textdateien bis zu einer konfigurierten Größe lesen |
-| `get_metadata` | Metadaten einer Datei oder eines Ordners abrufen |
-| `create_folder` | Einen Ordner erstellen; vorhandene Ordner bleiben unverändert |
-| `move_file` | Eine Datei oder einen Ordner verschieben, ohne zu überschreiben |
+| `list_files` | List files and folders, optionally recursively |
+| `read_file` | Read UTF-8 text files up to a configured size limit |
+| `get_metadata` | Get metadata for a file or folder |
+| `create_folder` | Create a folder; existing folders are left unchanged |
+| `move_file` | Move a file or folder without overwriting the destination |
 
-Der Server löscht keine Dateien und überschreibt keine Zieldateien. Binäre Dateien werden nicht als Text gelesen.
+The server does not delete files or overwrite existing destinations. Binary files are not read as text.
 
-## Sicherheitshinweise
+## Security
 
-- Für Nextcloud wird ein **App-Passwort** verwendet, nicht das normale Nextcloud-Passwort. Du kannst es in Nextcloud unter den persönlichen Einstellungen erstellen.
-- `NEXTCLOUD_WEBDAV_URL` muss eine HTTPS-URL sein.
-- Der HTTP-Transport verlangt einen Bearer-Token. Der Token steht in `MCP_AUTH_TOKEN`.
-- Für die lokale Entwicklung ist der Standard-Bind `127.0.0.1`.
-- Das Proxmox-Installationsskript konfiguriert den Server im LXC mit Bearer-Authentifizierung, legt aber **kein Port-Forwarding, keine Reverse-Proxy-Regeln und keine öffentlichen Firewall-Regeln** an.
-- Zugangsdaten gehören nicht in dieses Repository und nicht in den Chat.
+- Nextcloud uses an **app password**, not your regular Nextcloud password. You can create one in your Nextcloud personal settings.
+- `NEXTCLOUD_WEBDAV_URL` must be an HTTPS URL.
+- The HTTP transport requires a bearer token stored in `MCP_AUTH_TOKEN`.
+- The default bind address for local development is `127.0.0.1`.
+- The Proxmox installer configures the server in the LXC with bearer authentication, but it does **not** create port forwarding, reverse-proxy rules, or public firewall rules.
+- Credentials do not belong in this repository or in chat.
 
-## Konfiguration
+## Configuration
 
-| Variable | Bedeutung |
+| Variable | Description |
 | --- | --- |
-| `NEXTCLOUD_WEBDAV_URL` | Vollständige WebDAV-URL, zum Beispiel `https://cloud.example.com/remote.php/dav/files/benutzer/` |
-| `NEXTCLOUD_USERNAME` | Nextcloud-Benutzername |
-| `NEXTCLOUD_APP_PASSWORD` | Nextcloud-App-Passwort |
-| `NEXTCLOUD_REQUEST_TIMEOUT` | Optional, Timeout in Sekunden, Standard `30` |
-| `MCP_TRANSPORT` | `stdio` für lokale MCP-Clients oder `streamable-http` für HTTP |
-| `MCP_HOST` | HTTP-Bind-Adresse, Standard `127.0.0.1` |
-| `MCP_PORT` | HTTP-Port, Standard `8000` |
-| `MCP_AUTH_TOKEN` | Erforderlich für `streamable-http` |
+| `NEXTCLOUD_WEBDAV_URL` | Full WebDAV URL, for example `https://cloud.example.com/remote.php/dav/files/user/` |
+| `NEXTCLOUD_USERNAME` | Nextcloud username |
+| `NEXTCLOUD_APP_PASSWORD` | Nextcloud app password |
+| `NEXTCLOUD_REQUEST_TIMEOUT` | Optional timeout in seconds; defaults to `30` |
+| `MCP_TRANSPORT` | `stdio` for local MCP clients or `streamable-http` for HTTP |
+| `MCP_HOST` | HTTP bind address; defaults to `127.0.0.1` |
+| `MCP_PORT` | HTTP port; defaults to `8000` |
+| `MCP_AUTH_TOKEN` | Required for `streamable-http` |
 
-## Lokal starten
+## Run locally
 
-Voraussetzungen: Python 3.11 oder neuer und [`uv`](https://docs.astral.sh/uv/).
+Requirements: Python 3.11 or newer and [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync --extra dev
 
-export NEXTCLOUD_WEBDAV_URL="https://cloud.example.com/remote.php/dav/files/benutzer/"
-export NEXTCLOUD_USERNAME="benutzer"
-export NEXTCLOUD_APP_PASSWORD="dein-app-passwort"
+export NEXTCLOUD_WEBDAV_URL="https://cloud.example.com/remote.php/dav/files/user/"
+export NEXTCLOUD_USERNAME="user"
+export NEXTCLOUD_APP_PASSWORD="your-app-password"
 
 uv run nextcloud-mcp
 ```
 
-Für HTTP statt stdio:
+For HTTP instead of stdio:
 
 ```bash
 export MCP_TRANSPORT="streamable-http"
 export MCP_HOST="127.0.0.1"
 export MCP_PORT="8000"
-export MCP_AUTH_TOKEN="ein-langer-zufälliger-token"
+export MCP_AUTH_TOKEN="a-long-random-token"
 
 uv run nextcloud-mcp
 ```
 
-Der MCP-Endpunkt ist dann `http://127.0.0.1:8000/mcp`. Clients müssen den Header `Authorization: Bearer <token>` senden.
+The MCP endpoint is then `http://127.0.0.1:8000/mcp`. Clients must send the header `Authorization: Bearer <token>`.
 
-## Installation auf Proxmox VE
+## Install on Proxmox VE
 
-Das Skript `ct/nextcloud-mcp.sh` ist für den **Proxmox-VE-Host** gedacht. Es:
+The script `ct/nextcloud-mcp.sh` is intended for the **Proxmox VE host**. It:
 
-1. legt einen unprivilegierten Debian-12-LXC an,
-2. weist standardmäßig 2 CPU-Kerne, 2048 MB RAM und 8 GB Disk zu,
-3. kopiert das Projekt in den Container,
-4. installiert Python und die Python-Abhängigkeiten,
-5. erstellt einen systemd-Dienst und startet ihn.
+1. creates an unprivileged Debian 12 LXC,
+2. assigns 2 CPU cores, 2048 MB RAM, and 8 GB disk by default,
+3. copies the project into the container,
+4. installs Python and the Python dependencies,
+5. creates and starts a systemd service.
 
-Da das Repository öffentlich ist, kann der Installer direkt per Raw-`curl` gestartet werden. Der folgende Befehl ist für die Proxmox-Linux-Shell gedacht:
+Because the repository is public, the installer can be downloaded directly with raw `curl`. Run this command in the Proxmox Linux shell:
 
 ```bash
 var_cpu=2 var_ram=2048 var_disk=8 bash -c "$(curl -fsSL https://raw.githubusercontent.com/unterdacker/mistral_nextcloud_mcp_server/main/ct/nextcloud-mcp.sh)"
 ```
 
-Die Ressourcen können angepasst werden:
+You can adjust the resources:
 
-- `var_cpu`: Anzahl der CPU-Kerne
+- `var_cpu`: number of CPU cores
 - `var_ram`: RAM in MB
-- `var_disk`: Disk-Größe in GB
+- `var_disk`: disk size in GB
 
-Weitere Optionen sind `NODE`, `STORAGE`, `TEMPLATE_STORAGE`, `CT_TEMPLATE`, `CT_ID`, `NET0` und `PROJECT_ARCHIVE_URL`.
+Additional options are `NODE`, `STORAGE`, `TEMPLATE_STORAGE`, `CT_TEMPLATE`, `CT_ID`, `NET0`, and `PROJECT_ARCHIVE_URL`.
 
-Der Installer fragt nach der Nextcloud-WebDAV-URL, dem Benutzernamen und dem App-Passwort. Er erzeugt einen Bearer-Token und speichert alle Konfiguration unter `/etc/nextcloud-mcp.env` im LXC. Der Token wird nicht ausgegeben.
+The installer asks for the Nextcloud WebDAV URL, username, and app password. It generates a bearer token and stores the configuration in `/etc/nextcloud-mcp.env` inside the LXC. The token is not printed.
 
-Alternativ kann das Skript auch aus einem lokalen Clone gestartet werden:
+Alternatively, run the script from a local clone:
 
 ```bash
-sudo bash /pfad/zum/repository/ct/nextcloud-mcp.sh
+sudo bash /path/to/repository/ct/nextcloud-mcp.sh
 ```
 
-Nach der Installation siehst du den MCP-Endpunkt im LXC, zum Beispiel `http://<CT-IP>:8000/mcp`. Für Mistral Studio wird eine von dir sicher bereitgestellte HTTPS-URL mit Bearer-Authentifizierung benötigt; diese Installation richtet diese öffentliche Erreichbarkeit nicht ein.
+After installation, the MCP endpoint inside the LXC is shown, for example `http://<CT-IP>:8000/mcp`. Mistral Studio requires a securely provided HTTPS URL with bearer authentication; this installer does not configure that public access.
 
-Logs anzeigen:
+View logs:
 
 ```bash
 pct exec <CT-ID> -- journalctl -u nextcloud-mcp.service -f
@@ -111,11 +111,11 @@ uv run pytest -q
 bash -n ct/nextcloud-mcp.sh proxmox/ct-setup.sh
 ```
 
-## Projektstruktur
+## Project structure
 
 ```text
-src/nextcloud_mcp/   Python-Server und WebDAV-Client
-tests/               Unit-Tests
-ct/                  Proxmox-LXC-Installer
-proxmox/             Dienst-Setup im Container
+src/nextcloud_mcp/   Python server and WebDAV client
+tests/               Unit tests
+ct/                  Proxmox LXC installer
+proxmox/             In-container service setup
 ```

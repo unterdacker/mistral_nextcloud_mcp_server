@@ -2,13 +2,13 @@
 set -euo pipefail
 
 if [[ ${EUID} -ne 0 ]]; then
-  echo "Bitte als root auf dem Proxmox-VE-Host ausführen." >&2
+  echo "Please run this installer as root on the Proxmox VE host." >&2
   exit 1
 fi
 
 for required_command in pct pvesh tar curl; do
   if ! command -v "${required_command}" >/dev/null 2>&1; then
-    echo "Benötigter Befehl nicht gefunden: ${required_command}" >&2
+    echo "Required command not found: ${required_command}" >&2
     exit 1
   fi
 done
@@ -37,7 +37,7 @@ if [[ -z "${CT_ID:-}" ]]; then
   CT_ID="$(pvesh get /cluster/nextid --output-json | tr -d '[:space:]"')"
 fi
 if [[ ! "${CT_ID}" =~ ^[0-9]+$ ]]; then
-  echo "Ungültige CT-ID: ${CT_ID}" >&2
+  echo "Invalid CT ID: ${CT_ID}" >&2
   exit 1
 fi
 
@@ -50,26 +50,26 @@ if [[ -z "${CT_TEMPLATE:-}" ]]; then
   )"
 fi
 if [[ -z "${CT_TEMPLATE}" ]]; then
-  echo "Kein Debian-12-Template gefunden. Setze CT_TEMPLATE auf eine Template-Volume-ID." >&2
+  echo "No Debian 12 template found. Set CT_TEMPLATE to a template volume ID." >&2
   exit 1
 fi
 
 if [[ -z "${NEXTCLOUD_WEBDAV_URL:-}" ]]; then
-  read -r -p "Nextcloud-WebDAV-URL (HTTPS): " NEXTCLOUD_WEBDAV_URL
+  read -r -p "Nextcloud WebDAV URL (HTTPS): " NEXTCLOUD_WEBDAV_URL
 fi
 if [[ "${NEXTCLOUD_WEBDAV_URL}" != https://* ]]; then
-  echo "NEXTCLOUD_WEBDAV_URL muss HTTPS verwenden." >&2
+  echo "NEXTCLOUD_WEBDAV_URL must use HTTPS." >&2
   exit 1
 fi
 if [[ -z "${NEXTCLOUD_USERNAME:-}" ]]; then
-  read -r -p "Nextcloud-Benutzername: " NEXTCLOUD_USERNAME
+  read -r -p "Nextcloud username: " NEXTCLOUD_USERNAME
 fi
 if [[ -z "${NEXTCLOUD_APP_PASSWORD:-}" ]]; then
-  read -r -s -p "Nextcloud-App-Passwort: " NEXTCLOUD_APP_PASSWORD
+  read -r -s -p "Nextcloud app password: " NEXTCLOUD_APP_PASSWORD
   echo
 fi
 if [[ -z "${NEXTCLOUD_USERNAME}" || -z "${NEXTCLOUD_APP_PASSWORD}" ]]; then
-  echo "Nextcloud-Benutzername und App-Passwort sind erforderlich." >&2
+  echo "Nextcloud username and app password are required." >&2
   exit 1
 fi
 
@@ -78,15 +78,15 @@ if [[ -z "${MCP_AUTH_TOKEN:-}" ]]; then
 fi
 
 if [[ "${ASSUME_YES:-0}" != "1" ]]; then
-  read -r -p "LXC ${CT_ID} auf ${NODE} mit ${CORES} CPU, ${RAM} MB RAM und ${DISK} GB Disk erstellen? [j/N] " answer
-  if [[ ! "${answer}" =~ ^[yYjJ] ]]; then
-    echo "Installation abgebrochen."
+  read -r -p "Create LXC ${CT_ID} on ${NODE} with ${CORES} CPU, ${RAM} MB RAM and ${DISK} GB disk? [y/N] " answer
+  if [[ ! "${answer}" =~ ^[yY] ]]; then
+    echo "Installation cancelled."
     exit 1
   fi
 fi
 
 if ! pct status "${CT_ID}" >/dev/null 2>&1; then
-  echo "LXC ${CT_ID} wird erstellt..."
+  echo "Creating LXC ${CT_ID}..."
   pct create "${CT_ID}" "${CT_TEMPLATE}" \
     --hostname "${CT_HOSTNAME}" \
     --cores "${CORES}" \
@@ -106,7 +106,7 @@ for _ in {1..30}; do
   sleep 2
 done
 if ! pct exec "${CT_ID}" -- true >/dev/null 2>&1; then
-  echo "LXC ${CT_ID} wurde nicht erreichbar." >&2
+  echo "LXC ${CT_ID} did not become reachable." >&2
   exit 1
 fi
 
@@ -121,7 +121,7 @@ if [[ -n "${REPO_ROOT}" ]]; then
     --exclude=.pytest_cache \
     -czf "${TMP_DIR}/project.tar.gz" .
 else
-  echo "Projektarchiv von GitHub wird geladen..."
+  echo "Downloading project archive from GitHub..."
   curl -fsSL "${PROJECT_ARCHIVE_URL}" -o "${TMP_DIR}/github-project.tar.gz"
   mkdir -p "${TMP_DIR}/project"
   tar -xzf "${TMP_DIR}/github-project.tar.gz" -C "${TMP_DIR}/project" --strip-components=1
@@ -141,7 +141,7 @@ LOG_LEVEL=INFO
 EOF
 chmod 600 "${TMP_DIR}/nextcloud-mcp.env"
 
-echo "Projekt wird in LXC ${CT_ID} kopiert..."
+echo "Copying project into LXC ${CT_ID}..."
 pct push "${CT_ID}" "${TMP_DIR}/project.tar.gz" /tmp/nextcloud-mcp-project.tar.gz
 pct push "${CT_ID}" "${TMP_DIR}/nextcloud-mcp.env" /tmp/nextcloud-mcp.env
 pct exec "${CT_ID}" -- mkdir -p /opt/nextcloud-mcp
@@ -149,13 +149,13 @@ pct exec "${CT_ID}" -- tar -xzf /tmp/nextcloud-mcp-project.tar.gz -C /opt/nextcl
 pct exec "${CT_ID}" -- install -m 600 /tmp/nextcloud-mcp.env /etc/nextcloud-mcp.env
 pct exec "${CT_ID}" -- rm -f /tmp/nextcloud-mcp-project.tar.gz /tmp/nextcloud-mcp.env
 
-echo "MCP-Dienst wird installiert und gestartet..."
+echo "Installing and starting the MCP service..."
 pct exec "${CT_ID}" -- bash /opt/nextcloud-mcp/proxmox/ct-setup.sh
 
 CT_IP="$(pct exec "${CT_ID}" -- hostname -I | awk '{print $1}')"
 echo
-echo "Installation abgeschlossen."
-echo "LXC-ID: ${CT_ID}"
-echo "MCP-Endpunkt: http://${CT_IP:-<CT-IP>}:${MCP_PORT}/mcp"
-echo "Zugangsdaten und Bearer-Token: /etc/nextcloud-mcp.env im LXC"
-echo "Es wurden kein Port-Forwarding und keine öffentlichen Firewall-Regeln angelegt."
+echo "Installation complete."
+echo "LXC ID: ${CT_ID}"
+echo "MCP endpoint: http://${CT_IP:-<CT-IP>}:${MCP_PORT}/mcp"
+echo "Credentials and bearer token: /etc/nextcloud-mcp.env inside the LXC"
+echo "No port forwarding or public firewall rules were created."
